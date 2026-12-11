@@ -18,6 +18,8 @@ type Store interface {
 	CreateSite(ctx context.Context, s *domain.Site) error
 
 	GetInspection(ctx context.Context, id string) (*domain.Inspection, error)
+	// CreateInspection inserts a document a device started offline.
+	CreateInspection(ctx context.Context, i *domain.Inspection) error
 	// SaveInspection writes the document only if the stored revision still
 	// equals prevRev, and assigns it a new sync sequence. It returns
 	// domain.ErrConflict when another writer moved the document first.

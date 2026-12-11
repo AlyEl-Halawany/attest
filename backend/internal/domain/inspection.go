@@ -83,16 +83,20 @@ type Conflict struct {
 // this field when it was at revision 3" and have the server notice that
 // somebody else got there first.
 type Inspection struct {
-	ID           string            `bson:"_id" json:"id"`
-	SiteID       string            `bson:"site_id" json:"site_id"`
-	AssetID      string            `bson:"asset_id,omitempty" json:"asset_id,omitempty"`
-	Template     TemplateRef       `bson:"template" json:"template"`
-	TechnicianID string            `bson:"technician_id" json:"technician_id"`
-	Status       InspectionStatus  `bson:"status" json:"status"`
-	Values       map[string]Value  `bson:"values" json:"values"`
-	FieldRev     map[string]int64  `bson:"field_rev" json:"field_rev"`
-	Conflicts    []Conflict        `bson:"conflicts,omitempty" json:"conflicts,omitempty"`
-	Rev          int64             `bson:"rev" json:"rev"`
+	ID           string           `bson:"_id" json:"id"`
+	SiteID       string           `bson:"site_id" json:"site_id"`
+	AssetID      string           `bson:"asset_id,omitempty" json:"asset_id,omitempty"`
+	Template     TemplateRef      `bson:"template" json:"template"`
+	TechnicianID string           `bson:"technician_id" json:"technician_id"`
+	Status       InspectionStatus `bson:"status" json:"status"`
+	Values       map[string]Value `bson:"values" json:"values"`
+	FieldRev     map[string]int64 `bson:"field_rev" json:"field_rev"`
+	Conflicts    []Conflict       `bson:"conflicts,omitempty" json:"conflicts,omitempty"`
+	Rev          int64            `bson:"rev" json:"rev"`
+	// SyncSeq is the server sequence of the last write. Devices pull with the
+	// highest value they have seen, so it has to be monotonic across the whole
+	// database, not per document.
+	SyncSeq      int64             `bson:"sync_seq" json:"sync_seq"`
 	StartedAt    time.Time         `bson:"started_at" json:"started_at"`
 	SubmittedAt  *time.Time        `bson:"submitted_at,omitempty" json:"submitted_at,omitempty"`
 	ReviewedAt   *time.Time        `bson:"reviewed_at,omitempty" json:"reviewed_at,omitempty"`

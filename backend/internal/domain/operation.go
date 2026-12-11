@@ -35,18 +35,30 @@ func (k OpKind) Valid() bool {
 // revision the device had when it made the change; the server compares it with
 // its own to detect that another device got there first.
 type Operation struct {
-	ID           string    `bson:"op_id" json:"op_id"`
-	InspectionID string    `bson:"inspection_id" json:"inspection_id"`
-	Kind         OpKind    `bson:"kind" json:"kind"`
-	ClientID     string    `bson:"client_id" json:"client_id"`
-	ClientSeq    int64     `bson:"client_seq" json:"client_seq"`
-	FieldKey     string    `bson:"field_key,omitempty" json:"field_key,omitempty"`
-	BaseFieldRev int64     `bson:"base_field_rev,omitempty" json:"base_field_rev,omitempty"`
-	Value        *Value    `bson:"value,omitempty" json:"value,omitempty"`
-	PhotoID      string    `bson:"photo_id,omitempty" json:"photo_id,omitempty"`
-	Severity     Severity  `bson:"severity,omitempty" json:"severity,omitempty"`
-	Note         string    `bson:"note,omitempty" json:"note,omitempty"`
-	OccurredAt   time.Time `bson:"occurred_at" json:"occurred_at"`
+	ID           string   `bson:"op_id" json:"op_id"`
+	InspectionID string   `bson:"inspection_id" json:"inspection_id"`
+	Kind         OpKind   `bson:"kind" json:"kind"`
+	ClientID     string   `bson:"client_id" json:"client_id"`
+	ClientSeq    int64    `bson:"client_seq" json:"client_seq"`
+	FieldKey     string   `bson:"field_key,omitempty" json:"field_key,omitempty"`
+	BaseFieldRev int64    `bson:"base_field_rev,omitempty" json:"base_field_rev,omitempty"`
+	Value        *Value   `bson:"value,omitempty" json:"value,omitempty"`
+	PhotoID      string   `bson:"photo_id,omitempty" json:"photo_id,omitempty"`
+	Severity     Severity `bson:"severity,omitempty" json:"severity,omitempty"`
+	// Start carries what the device needs to create the inspection while it
+	// has no signal: which site, which form version, and where it was.
+	Start      *StartPayload `bson:"start,omitempty" json:"start,omitempty"`
+	Note       string        `bson:"note,omitempty" json:"note,omitempty"`
+	OccurredAt time.Time     `bson:"occurred_at" json:"occurred_at"`
+}
+
+// StartPayload is the first operation's content: an inspection begun offline.
+type StartPayload struct {
+	SiteID          string    `bson:"site_id" json:"site_id"`
+	AssetID         string    `bson:"asset_id,omitempty" json:"asset_id,omitempty"`
+	TemplateKey     string    `bson:"template_key" json:"template_key"`
+	TemplateVersion int       `bson:"template_version" json:"template_version"`
+	Location        *GeoPoint `bson:"location,omitempty" json:"location,omitempty"`
 }
 
 // Validate checks the operation is well formed before it reaches a document.
@@ -64,6 +76,16 @@ func (o Operation) Validate() error {
 		return Invalid("kind", "unknown operation kind "+string(o.Kind))
 	}
 	switch o.Kind {
+	case OpStart:
+		if o.Start == nil {
+			return Invalid("start", "inspection.started needs the site and the template version")
+		}
+		if o.Start.SiteID == "" {
+			return Invalid("start.site_id", "site_id is required")
+		}
+		if o.Start.TemplateKey == "" || o.Start.TemplateVersion < 1 {
+			return Invalid("start.template", "template key and version are required")
+		}
 	case OpSetValue:
 		if o.FieldKey == "" {
 			return Invalid("field_key", "value.set needs a field_key")

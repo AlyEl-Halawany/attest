@@ -121,7 +121,14 @@ func (s *SyncService) pushOnce(ctx context.Context, clientID, inspectionID strin
 
 	err := s.tx.InTx(ctx, func(ctx context.Context, store Store) error {
 		inspection, err := store.GetInspection(ctx, inspectionID)
-		if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			// The device started this inspection with no signal, so the first
+			// time the server hears about it is this push.
+			inspection, err = s.startInspection(ctx, store, clientID, inspectionID, ops)
+			if err != nil {
+				return err
+			}
+		} else if err != nil {
 			return err
 		}
 		template, err := store.GetTemplate(ctx, inspection.Template.Key, inspection.Template.Version)
@@ -195,6 +202,46 @@ func (s *SyncService) pushOnce(ctx context.Context, clientID, inspectionID strin
 		return nil, 0, err
 	}
 	return results, seq, nil
+}
+
+// startInspection creates the document from the device's first operation.
+// Starting twice is not an error: the second call sees the document already
+// exists and leaves it alone.
+func (s *SyncService) startInspection(ctx context.Context, store Store, clientID, inspectionID string, ops []domain.Operation) (*domain.Inspection, error) {
+	var start *domain.Operation
+	for i := range ops {
+		if ops[i].Kind == domain.OpStart {
+			if start == nil || ops[i].ClientSeq < start.ClientSeq {
+				start = &ops[i]
+			}
+		}
+	}
+	if start == nil {
+		return nil, fmt.Errorf("%w: inspection %s is unknown and the batch does not start it", domain.ErrNotFound, inspectionID)
+	}
+	if err := start.Validate(); err != nil {
+		return nil, err
+	}
+
+	startedAt := start.OccurredAt
+	if startedAt.IsZero() {
+		startedAt = s.clock.Now().UTC()
+	}
+	inspection, err := domain.NewInspection(inspectionID, start.Start.SiteID, start.Start.AssetID, clientID,
+		domain.TemplateRef{Key: start.Start.TemplateKey, Version: start.Start.TemplateVersion}, startedAt)
+	if err != nil {
+		return nil, err
+	}
+	inspection.Location = start.Start.Location
+
+	if err := store.CreateInspection(ctx, inspection); err != nil {
+		if errors.Is(err, domain.ErrConflict) {
+			// Another device created it between our read and our insert.
+			return store.GetInspection(ctx, inspectionID)
+		}
+		return nil, err
+	}
+	return inspection, nil
 }
 
 // PullRequest asks for everything that changed after a cursor.

@@ -84,6 +84,17 @@ func (f *fakeStore) GetInspection(_ context.Context, id string) (*domain.Inspect
 	return &copied, nil
 }
 
+func (f *fakeStore) CreateInspection(_ context.Context, i *domain.Inspection) error {
+	if _, exists := f.inspections[i.ID]; exists {
+		return domain.ErrConflict
+	}
+	copied := *i
+	f.seq++
+	copied.SyncSeq = f.seq
+	f.inspections[i.ID] = &copied
+	return nil
+}
+
 func (f *fakeStore) SaveInspection(_ context.Context, i *domain.Inspection, prevRev int64) (int64, error) {
 	stored, ok := f.inspections[i.ID]
 	if !ok {
