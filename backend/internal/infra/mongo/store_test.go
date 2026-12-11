@@ -43,7 +43,11 @@ func seed(t *testing.T) (context.Context, *app.SyncService, app.Store, time.Time
 	if err != nil {
 		t.Fatalf("new inspection: %v", err)
 	}
-	if err := db.Store().CreateInspection(ctx, insp); err != nil {
+	seq, err := db.Store().NextSeq(ctx)
+	if err != nil {
+		t.Fatalf("next sequence: %v", err)
+	}
+	if err := db.Store().CreateInspection(ctx, insp, seq); err != nil {
 		t.Fatalf("seed inspection: %v", err)
 	}
 
@@ -205,7 +209,11 @@ func TestSaveInspectionRefusesAStaleRevision(t *testing.T) {
 		t.Fatalf("read: %v", err)
 	}
 	doc.Values["notes"] = domain.Value{Text: str("first writer")}
-	if _, err := store.SaveInspection(ctx, doc, doc.Rev); err != nil {
+	seq, err := store.NextSeq(ctx)
+	if err != nil {
+		t.Fatalf("next sequence: %v", err)
+	}
+	if err := store.SaveInspection(ctx, doc, doc.Rev, seq); err != nil {
 		t.Fatalf("first save: %v", err)
 	}
 
@@ -215,7 +223,11 @@ func TestSaveInspectionRefusesAStaleRevision(t *testing.T) {
 		t.Fatalf("read: %v", err)
 	}
 	stale.Rev = doc.Rev - 1
-	if _, err := store.SaveInspection(ctx, stale, stale.Rev); !errors.Is(err, domain.ErrConflict) {
+	staleSeq, err := store.NextSeq(ctx)
+	if err != nil {
+		t.Fatalf("next sequence: %v", err)
+	}
+	if err := store.SaveInspection(ctx, stale, stale.Rev, staleSeq); !errors.Is(err, domain.ErrConflict) {
 		t.Fatalf("expected ErrConflict, got %v", err)
 	}
 }

@@ -26,6 +26,7 @@ const (
 	CollPhotos      = "photos"
 	CollCounters    = "counters"
 	CollAudit       = "audit"
+	CollSnapshots   = "report_snapshots"
 )
 
 // DB is a connected MongoDB database.
@@ -105,6 +106,9 @@ func (db *DB) EnsureIndexes(ctx context.Context) error {
 		{CollPhotos, []mongo.IndexModel{
 			unique(bson.D{{Key: "sha256", Value: 1}}, "photos_sha_unique"),
 			plain(bson.D{{Key: "inspection_id", Value: 1}}, "photos_inspection"),
+		}},
+		{CollSnapshots, []mongo.IndexModel{
+			plain(bson.D{{Key: "generated_at", Value: -1}}, "snapshots_generated"),
 		}},
 		{CollAudit, []mongo.IndexModel{
 			plain(bson.D{{Key: "subject_id", Value: 1}, {Key: "at", Value: 1}}, "audit_subject"),

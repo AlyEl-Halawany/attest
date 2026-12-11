@@ -18,12 +18,19 @@ type Store interface {
 	CreateSite(ctx context.Context, s *domain.Site) error
 
 	GetInspection(ctx context.Context, id string) (*domain.Inspection, error)
-	// CreateInspection inserts a document a device started offline.
-	CreateInspection(ctx context.Context, i *domain.Inspection) error
+	// CreateInspection inserts a document a device started offline, stamped
+	// with the sequence the caller allocated.
+	CreateInspection(ctx context.Context, i *domain.Inspection, seq int64) error
+	// NextSeq allocates the next sync sequence. It is deliberately not called
+	// inside a transaction: a counter document touched by every write
+	// transaction would make every pair of concurrent writes conflict, which
+	// is a database-wide lock with extra steps. Gaps are harmless, because the
+	// cursor only has to move forward.
+	NextSeq(ctx context.Context) (int64, error)
 	// SaveInspection writes the document only if the stored revision still
 	// equals prevRev, and assigns it a new sync sequence. It returns
 	// domain.ErrConflict when another writer moved the document first.
-	SaveInspection(ctx context.Context, i *domain.Inspection, prevRev int64) (int64, error)
+	SaveInspection(ctx context.Context, i *domain.Inspection, prevRev int64, seq int64) error
 	ListInspections(ctx context.Context, f InspectionFilter) ([]domain.Inspection, error)
 
 	AppendOperations(ctx context.Context, ops []domain.AppliedOp) error

@@ -111,11 +111,7 @@ func (s *Store) GetInspection(ctx context.Context, id string) (*domain.Inspectio
 // CreateInspection inserts a document a device started while offline. The
 // unique _id is what makes a concurrent duplicate push safe: the loser sees
 // ErrConflict and reads the winner's document.
-func (s *Store) CreateInspection(ctx context.Context, insp *domain.Inspection) error {
-	seq, err := s.nextSeq(ctx)
-	if err != nil {
-		return err
-	}
+func (s *Store) CreateInspection(ctx context.Context, insp *domain.Inspection, seq int64) error {
 	insp.SyncSeq = seq
 	if _, err := s.col(CollInspections).InsertOne(ctx, insp); err != nil {
 		if duplicateKey(err) {
@@ -130,29 +126,26 @@ func (s *Store) CreateInspection(ctx context.Context, insp *domain.Inspection) e
 // still prevRev. The filter is the concurrency control: two writers that read
 // the same revision cannot both match, so one of them gets ErrConflict and
 // re-applies its operations against the fresh document.
-func (s *Store) SaveInspection(ctx context.Context, insp *domain.Inspection, prevRev int64) (int64, error) {
-	seq, err := s.nextSeq(ctx)
-	if err != nil {
-		return 0, err
-	}
+func (s *Store) SaveInspection(ctx context.Context, insp *domain.Inspection, prevRev int64, seq int64) error {
 	insp.SyncSeq = seq
 
 	replacement := *insp
 	result, err := s.col(CollInspections).ReplaceOne(ctx,
 		bson.M{"_id": insp.ID, "rev": prevRev}, replacement)
 	if err != nil {
-		return 0, fmt.Errorf("save inspection: %w", err)
+		return fmt.Errorf("save inspection: %w", err)
 	}
 	if result.MatchedCount == 0 {
-		return 0, domain.ErrConflict
+		return domain.ErrConflict
 	}
-	return seq, nil
+	return nil
 }
 
-// nextSeq hands out the next database-wide sequence. It is a single document
-// counter, incremented inside the caller's transaction, which is what makes
-// the pull cursor monotonic.
-func (s *Store) nextSeq(ctx context.Context) (int64, error) {
+// NextSeq hands out the next database-wide sequence. The increment is its own
+// atomic operation outside any transaction, so concurrent writes never block
+// each other on it; a failed write leaves a gap, which the cursor does not
+// care about.
+func (s *Store) NextSeq(ctx context.Context) (int64, error) {
 	opts := options.FindOneAndUpdate().
 		SetUpsert(true).
 		SetReturnDocument(options.After)

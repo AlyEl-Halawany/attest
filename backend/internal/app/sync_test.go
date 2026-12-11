@@ -84,30 +84,34 @@ func (f *fakeStore) GetInspection(_ context.Context, id string) (*domain.Inspect
 	return &copied, nil
 }
 
-func (f *fakeStore) CreateInspection(_ context.Context, i *domain.Inspection) error {
+func (f *fakeStore) CreateInspection(_ context.Context, i *domain.Inspection, seq int64) error {
 	if _, exists := f.inspections[i.ID]; exists {
 		return domain.ErrConflict
 	}
 	copied := *i
-	f.seq++
-	copied.SyncSeq = f.seq
+	copied.SyncSeq = seq
 	f.inspections[i.ID] = &copied
 	return nil
 }
 
-func (f *fakeStore) SaveInspection(_ context.Context, i *domain.Inspection, prevRev int64) (int64, error) {
+func (f *fakeStore) NextSeq(context.Context) (int64, error) {
+	f.seq++
+	return f.seq, nil
+}
+
+func (f *fakeStore) SaveInspection(_ context.Context, i *domain.Inspection, prevRev int64, seq int64) error {
 	stored, ok := f.inspections[i.ID]
 	if !ok {
-		return 0, domain.ErrNotFound
+		return domain.ErrNotFound
 	}
 	if stored.Rev != prevRev {
 		f.conflicts++
-		return 0, domain.ErrConflict
+		return domain.ErrConflict
 	}
-	f.seq++
 	copied := *i
+	copied.SyncSeq = seq
 	f.inspections[i.ID] = &copied
-	return f.seq, nil
+	return nil
 }
 
 func (f *fakeStore) ListInspections(context.Context, app.InspectionFilter) ([]domain.Inspection, error) {

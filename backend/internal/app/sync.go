@@ -119,13 +119,21 @@ func (s *SyncService) pushOnce(ctx context.Context, clientID, inspectionID strin
 		seq     int64
 	)
 
-	err := s.tx.InTx(ctx, func(ctx context.Context, store Store) error {
+	// Allocate the sequence before the transaction: it is a single atomic
+	// counter bump, and doing it inside would make every concurrent write
+	// conflict on that one document.
+	seq, err := s.store.NextSeq(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	err = s.tx.InTx(ctx, func(ctx context.Context, store Store) error {
 		created := false
 		inspection, err := store.GetInspection(ctx, inspectionID)
 		if errors.Is(err, domain.ErrNotFound) {
 			// The device started this inspection with no signal, so the first
 			// time the server hears about it is this push.
-			inspection, err = s.startInspection(ctx, store, clientID, inspectionID, ops)
+			inspection, err = s.startInspection(ctx, store, clientID, inspectionID, ops, seq)
 			if err != nil {
 				return err
 			}
@@ -202,8 +210,7 @@ func (s *SyncService) pushOnce(ctx context.Context, clientID, inspectionID strin
 			}
 		}
 		if changed {
-			seq, err = store.SaveInspection(ctx, inspection, previousRev)
-			if err != nil {
+			if err := store.SaveInspection(ctx, inspection, previousRev, seq); err != nil {
 				return err
 			}
 		}
@@ -233,7 +240,7 @@ func (s *SyncService) pushOnce(ctx context.Context, clientID, inspectionID strin
 // startInspection creates the document from the device's first operation.
 // Starting twice is not an error: the second call sees the document already
 // exists and leaves it alone.
-func (s *SyncService) startInspection(ctx context.Context, store Store, clientID, inspectionID string, ops []domain.Operation) (*domain.Inspection, error) {
+func (s *SyncService) startInspection(ctx context.Context, store Store, clientID, inspectionID string, ops []domain.Operation, seq int64) (*domain.Inspection, error) {
 	var start *domain.Operation
 	for i := range ops {
 		if ops[i].Kind == domain.OpStart {
@@ -260,7 +267,7 @@ func (s *SyncService) startInspection(ctx context.Context, store Store, clientID
 	}
 	inspection.Location = start.Start.Location
 
-	if err := store.CreateInspection(ctx, inspection); err != nil {
+	if err := store.CreateInspection(ctx, inspection, seq); err != nil {
 		if errors.Is(err, domain.ErrConflict) {
 			// Another device created it between our read and our insert.
 			return store.GetInspection(ctx, inspectionID)
