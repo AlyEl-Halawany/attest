@@ -243,6 +243,9 @@ func TestPushIsIdempotent(t *testing.T) {
 	if store.inspections["insp-1"].Rev != revAfterFirst {
 		t.Fatalf("a repeated batch bumped the revision from %d to %d", revAfterFirst, store.inspections["insp-1"].Rev)
 	}
+	if first.ServerSeq == 0 {
+		t.Fatal("a push that wrote did not report the server's sequence")
+	}
 	if len(first.Results) != 1 || len(second.Results) != 1 {
 		t.Fatalf("results: first %d, second %d", len(first.Results), len(second.Results))
 	}

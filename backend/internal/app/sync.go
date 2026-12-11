@@ -122,8 +122,11 @@ func (s *SyncService) pushOnce(ctx context.Context, clientID, inspectionID strin
 		// The sequence is allocated inside the transaction on purpose. Allocating
 		// it outside would be faster and would be wrong: a document could then
 		// commit with a sequence lower than one a device has already pulled
-		// past, and that device would never see it.
-		seq, err := store.NextSeq(ctx)
+		// past, and that device would never see it. The assignment is to the
+		// outer variable, which is what the caller reports as the server's
+		// position after the batch.
+		var err error
+		seq, err = store.NextSeq(ctx)
 		if err != nil {
 			return err
 		}
