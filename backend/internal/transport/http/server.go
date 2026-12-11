@@ -23,6 +23,8 @@ type Deps struct {
 	// Photos stores photo bytes.
 	Photos  PhotoStore
 	Reports *app.ReportService
+	// AllowedOrigins enables CORS for browser clients. Empty disables it.
+	AllowedOrigins []string
 }
 
 // Server holds the router.
@@ -88,7 +90,7 @@ func NewServer(d Deps) *Server {
 	protected("POST /v1/templates", s.handlePublishTemplate)
 	protected("GET /v1/reports/site-compliance", s.handleSiteCompliance)
 
-	s.handler = withRequestContext(logger, withRecovery(mux))
+	s.handler = withRequestContext(logger, withRecovery(withCORS(d.AllowedOrigins, mux)))
 	return s
 }
 

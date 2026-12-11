@@ -36,6 +36,7 @@
     "@types/react": "~19.3.0",
     "jest": "^30.5.2",
     "jest-expo": "^58.0.16",
+    "puppeteer-core": "^26.1.0",
     "typescript": "~6.0.3"
   },
   "jest": {

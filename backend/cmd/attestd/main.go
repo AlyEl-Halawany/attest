@@ -85,14 +85,15 @@ func run() error {
 	}
 
 	server := attesthttp.NewServer(attesthttp.Deps{
-		Auth:          auth,
-		Sync:          syncService,
-		Store:         store,
-		Logger:        logger,
-		Readiness:     db.Ping,
-		MaxPhotoBytes: cfg.MaxPhotoBytes,
-		Photos:        photoStore,
-		Reports:       reports,
+		Auth:           auth,
+		Sync:           syncService,
+		Store:          store,
+		Logger:         logger,
+		Readiness:      db.Ping,
+		MaxPhotoBytes:  cfg.MaxPhotoBytes,
+		Photos:         photoStore,
+		AllowedOrigins: cfg.AllowedOrigins,
+		Reports:        reports,
 	})
 
 	logger.Info("http server listening", "addr", cfg.HTTPAddr)

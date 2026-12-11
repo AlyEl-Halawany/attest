@@ -29,6 +29,9 @@ type Config struct {
 
 	WorkerInterval time.Duration
 	WorkerBatch    int
+
+	// AllowedOrigins lists the browser origins permitted by CORS.
+	AllowedOrigins []string
 }
 
 // Load reads the environment and refuses to start on a value it cannot use.
@@ -46,6 +49,7 @@ func Load() (Config, error) {
 		MaxPhotoBytes:   getInt64("ATTEST_MAX_PHOTO_BYTES", 8<<20),
 		WorkerInterval:  getDuration("ATTEST_WORKER_INTERVAL", 10*time.Second),
 		WorkerBatch:     int(getInt64("ATTEST_WORKER_BATCH", 100)),
+		AllowedOrigins:  splitList(os.Getenv("ATTEST_ALLOWED_ORIGINS")),
 	}
 
 	secret := os.Getenv("ATTEST_TOKEN_SECRET")
@@ -84,6 +88,20 @@ func (c Config) Logger() *slog.Logger {
 		handler = slog.NewJSONHandler(os.Stdout, opts)
 	}
 	return slog.New(handler)
+}
+
+func splitList(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
 }
 
 func get(key, fallback string) string {
