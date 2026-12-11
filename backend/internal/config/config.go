@@ -16,8 +16,8 @@ type Config struct {
 	MongoURI      string
 	MongoDatabase string
 
-	TokenSecret    []byte
-	AccessTokenTTL time.Duration
+	TokenSecret     []byte
+	AccessTokenTTL  time.Duration
 	RefreshTokenTTL time.Duration
 
 	ShutdownGrace time.Duration

@@ -32,9 +32,9 @@ func (s *Store) SiteCompliance(ctx context.Context, since time.Time) ([]app.Site
 		}},
 		bson.M{"$unwind": bson.M{"path": "$site", "preserveNullAndEmptyArrays": true}},
 		bson.M{"$group": bson.M{
-			"_id":       "$site_id",
-			"site_name": bson.M{"$first": "$site.name"},
-			"customer":  bson.M{"$first": "$site.customer"},
+			"_id":         "$site_id",
+			"site_name":   bson.M{"$first": "$site.name"},
+			"customer":    bson.M{"$first": "$site.customer"},
 			"inspections": bson.M{"$sum": 1},
 			"submitted": bson.M{"$sum": bson.M{"$cond": bson.A{
 				bson.M{"$in": bson.A{"$status", bson.A{"submitted", "reviewed"}}}, 1, 0,
