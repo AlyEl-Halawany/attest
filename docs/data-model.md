@@ -1,7 +1,13 @@
 # Data model
 
-Seven collections. The document at the centre is the inspection, and the rest
-exist to describe it, version its form, or record how it got here.
+Nine collections. The document at the centre is the inspection; the rest
+describe it, version its form, or record how it got here:
+
+`users`, `sessions`, `templates`, `sites`, `inspections`, `operations`,
+`photos`, `report_snapshots`, `counters`.
+
+`counters` is a single document holding the sync sequence; it is not drawn
+below because nothing in the domain points at it.
 
 ```mermaid
 erDiagram
@@ -11,14 +17,14 @@ erDiagram
     inspections ||--o{ photos : "carries"
     users ||--o{ inspections : "captures"
     users ||--o{ sessions : "signs in with"
-    inspections }o--o{ report_snapshots : "is summarised by"
+    inspections }o--o{ report_snapshots : "is counted into"
 
     inspections {
         string _id PK
         string site_id FK
         object template "key, version"
         string technician_id FK
-        string status "draft|submitted|reviewed|rejected"
+        string status "draft|submitted|reviewed"
         object values "field key to answer"
         object field_rev "field key to revision"
         array conflicts
@@ -81,13 +87,18 @@ stateDiagram-v2
     [*] --> draft: started on the device
     draft --> submitted: every required field answered
     submitted --> reviewed: a supervisor records a verdict
-    submitted --> rejected: a supervisor rejects it
     draft --> draft: edits, from any device
 ```
 
 Only `draft` accepts edits. A submission is the technician attesting the record
 is complete, and after that it is evidence: the API refuses value writes to it
 with `409 inspection_closed`.
+
+A review carries a severity (`pass`, `minor`, `major`, `critical`) rather than a
+separate rejected state. A record that has to be redone is a new inspection; the
+reviewed one stays as it was captured, with the verdict on it. There is no
+rejection transition because nothing in the product needed one, and an unused
+state is a claim the code cannot keep.
 
 ## Operations
 
@@ -112,7 +123,7 @@ updated or deleted.
 | `sessions_token_unique` | sessions | refresh token lookup |
 | `users_email_unique` | users | one account per address |
 
-## Notifications and snapshots
+## Snapshots
 
 `report_snapshots` holds one document per day, `_id` being the date, so a second
 run for the same day is a no-op rather than a duplicate. Each snapshot holds the

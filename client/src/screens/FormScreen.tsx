@@ -5,7 +5,7 @@ import { ActionButton, Field, Hairline, Label, Pill, Screen } from '../component
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { persistDraft } from '../store/dataSlice';
 import { runSync } from '../store/syncSlice';
-import { clientId, enqueue, newOpId } from '../offline/queue';
+import { clientId, enqueue, newOpId, nextClientSeq } from '../offline/queue';
 import { api } from '../api/client';
 import type { TemplateField, Value } from '../api/types';
 import { color, font, space } from '../theme/tokens';
@@ -70,7 +70,7 @@ export function FormScreen({ route, navigation }: NativeStackScreenProps<RootSta
       inspection_id: inspection.id,
       kind: 'value.set',
       client_id: device,
-      client_seq: baseFieldRev + 1,
+      client_seq: await nextClientSeq(),
       field_key: field.key,
       base_field_rev: baseFieldRev,
       value,
@@ -115,7 +115,9 @@ export function FormScreen({ route, navigation }: NativeStackScreenProps<RootSta
       inspection_id: inspection.id,
       kind: 'inspection.submitted',
       client_id: device,
-      client_seq: 999,
+      // A submission is the last thing the device does to this inspection, so
+      // it carries the highest sequence the device has issued.
+      client_seq: await nextClientSeq(),
       occurred_at: new Date().toISOString(),
     });
     await dispatch(runSync());

@@ -25,7 +25,6 @@ const (
 	CollOperations  = "operations"
 	CollPhotos      = "photos"
 	CollCounters    = "counters"
-	CollAudit       = "audit"
 	CollSnapshots   = "report_snapshots"
 )
 
@@ -109,9 +108,6 @@ func (db *DB) EnsureIndexes(ctx context.Context) error {
 		}},
 		{CollSnapshots, []mongo.IndexModel{
 			plain(bson.D{{Key: "generated_at", Value: -1}}, "snapshots_generated"),
-		}},
-		{CollAudit, []mongo.IndexModel{
-			plain(bson.D{{Key: "subject_id", Value: 1}, {Key: "at", Value: 1}}, "audit_subject"),
 		}},
 	}
 

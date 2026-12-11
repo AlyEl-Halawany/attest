@@ -15,6 +15,7 @@ const DRAFTS_KEY = 'attest.drafts.v1';
 const TEMPLATES_KEY = 'attest.templates.v1';
 const CURSOR_KEY = 'attest.cursor.v1';
 const CLIENT_ID_KEY = 'attest.clientId.v1';
+const CLIENT_SEQ_KEY = 'attest.clientSeq.v1';
 
 export type QueuedOp = Operation & { queued_at: string };
 
@@ -102,17 +103,20 @@ export async function setPullCursor(cursor: number): Promise<void> {
 }
 
 export async function clearOfflineState(): Promise<void> {
-  for (const key of [QUEUE_KEY, DRAFTS_KEY, TEMPLATES_KEY, CURSOR_KEY]) {
+  for (const key of [QUEUE_KEY, DRAFTS_KEY, TEMPLATES_KEY, CURSOR_KEY, CLIENT_SEQ_KEY]) {
     await AsyncStorage.removeItem(key);
   }
 }
 
-// nextSeq keeps the device's operations ordered. It is per device, not global:
-// the server orders by arrival within an inspection.
+// nextClientSeq keeps the device's operations ordered within a batch. It is
+// persisted rather than derived from the queue: deriving it would restart at 1
+// every time the queue drained, and the server folds a batch in this order.
 export async function nextClientSeq(): Promise<number> {
-  const queue = await pendingOperations();
-  const highest = queue.reduce((max, op) => Math.max(max, op.client_seq), 0);
-  return highest + 1;
+  const raw = await AsyncStorage.getItem(CLIENT_SEQ_KEY);
+  const current = Number(raw ?? '0');
+  const next = (Number.isFinite(current) ? current : 0) + 1;
+  await AsyncStorage.setItem(CLIENT_SEQ_KEY, String(next));
+  return next;
 }
 
 export function newOpId(): string {

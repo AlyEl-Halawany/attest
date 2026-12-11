@@ -3,6 +3,7 @@ import {
   clientId,
   drafts,
   enqueue,
+  nextClientSeq,
   pendingOperations,
   pullCursor,
   removeFromQueue,
@@ -85,6 +86,13 @@ describe('the offline outbox', () => {
     const all = await drafts();
     expect(Object.keys(all)).toEqual(['insp-1']);
     expect(all['insp-1']?.status).toBe('draft');
+  });
+
+  it('issues an increasing client sequence that survives an empty queue', async () => {
+    expect(await nextClientSeq()).toBe(1);
+    await enqueue(operation('op-1', 1));
+    await removeFromQueue(['op-1']);
+    expect(await nextClientSeq()).toBe(2);
   });
 
   it('gives the device one stable id', async () => {

@@ -13,7 +13,6 @@ const (
 	StatusDraft     InspectionStatus = "draft"
 	StatusSubmitted InspectionStatus = "submitted"
 	StatusReviewed  InspectionStatus = "reviewed"
-	StatusRejected  InspectionStatus = "rejected"
 )
 
 // Severity is the reviewer's verdict on a submitted inspection.
