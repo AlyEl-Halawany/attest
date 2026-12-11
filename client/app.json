@@ -1,0 +1,16 @@
+{
+  "expo": {
+    "name": "Attest",
+    "slug": "attest",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "attest",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "splash": { "backgroundColor": "#0B0C0E" },
+    "ios": { "supportsTablet": false, "bundleIdentifier": "dev.attest.app" },
+    "android": { "package": "dev.attest.app" },
+    "web": { "bundler": "metro", "output": "single" },
+    "plugins": ["expo-secure-store", "expo-image-picker", "expo-location"]
+  }
+}

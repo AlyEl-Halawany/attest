@@ -1,0 +1,665 @@
+openapi: 3.0.3
+info:
+  title: Attest API
+  version: 1.0.0
+  description: |
+    Offline-first field inspection. Devices capture inspections with no signal,
+    then push the operations they recorded and pull everything that changed
+    since their cursor. The document model exists because a form differs per
+    site and per form version, and an inspection pins the version it was filled
+    against.
+servers:
+  - url: http://localhost:8080
+    description: Local development
+tags:
+  - name: auth
+  - name: sync
+  - name: inspections
+  - name: catalogue
+  - name: reports
+
+paths:
+  /healthz:
+    get:
+      operationId: health
+      tags: [health]
+      security: []
+      responses:
+        "200":
+          description: The process is alive.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+  /readyz:
+    get:
+      operationId: ready
+      tags: [health]
+      security: []
+      responses:
+        "200":
+          description: The database answers.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+        "503":
+          description: The database does not answer.
+
+  /v1/auth/register:
+    post:
+      operationId: register
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, display_name, password]
+              properties:
+                email: { type: string, format: email }
+                display_name: { type: string }
+                password: { type: string, minLength: 12 }
+                role:
+                  type: string
+                  enum: [technician, supervisor]
+                  description: |
+                    Ignored for the first account, which always becomes a
+                    supervisor so a fresh database is usable.
+      responses:
+        "201":
+          description: The account and a session.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+        "422": { $ref: "#/components/responses/Validation" }
+  /v1/auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string }
+                password: { type: string }
+      responses:
+        "200":
+          description: A session.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /v1/auth/refresh:
+    post:
+      operationId: refresh
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        "200":
+          description: A new session. The old refresh token is revoked.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /v1/auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        "204": { description: The session is revoked. }
+
+  /v1/me:
+    get:
+      operationId: me
+      tags: [auth]
+      responses:
+        "200":
+          description: The authenticated account.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/sync/push:
+    post:
+      operationId: syncPush
+      tags: [sync]
+      description: |
+        Applies a batch of offline operations. Each operation is answered
+        individually, and an operation the server has already recorded is
+        answered with its original result rather than applied twice.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PushRequest" }
+      responses:
+        "200":
+          description: One result per operation.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PushResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Validation" }
+  /v1/sync/pull:
+    get:
+      operationId: syncPull
+      tags: [sync]
+      description: |
+        Returns the inspections written after the cursor, and the cursor to send
+        next time. The cursor is a database sequence, not a timestamp.
+      parameters:
+        - name: since
+          in: query
+          schema: { type: integer, format: int64, default: 0 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 100, maximum: 500 }
+      responses:
+        "200":
+          description: Changed inspections and the next cursor.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PullResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /v1/inspections:
+    get:
+      operationId: listInspections
+      tags: [inspections]
+      description: A technician sees their own inspections; a supervisor sees all.
+      parameters:
+        - { name: site_id, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/InspectionStatus" } }
+      responses:
+        "200":
+          description: Matching inspections, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  inspections:
+                    type: array
+                    items: { $ref: "#/components/schemas/Inspection" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /v1/inspections/{id}:
+    get:
+      operationId: getInspection
+      tags: [inspections]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The inspection.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Inspection" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/inspections/{id}/photos:
+    post:
+      operationId: uploadPhoto
+      tags: [inspections]
+      description: |
+        Uploads one photo. Bytes are content-addressed, so the same photo sent
+        twice is stored once and the second call answers with the same photo.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [photo]
+              properties:
+                photo: { type: string, format: binary }
+                field_key: { type: string }
+      responses:
+        "201":
+          description: The stored photo.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Photo" }
+        "200":
+          description: The same photo was already stored.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Photo" }
+  /v1/photos/{id}:
+    get:
+      operationId: getPhoto
+      tags: [inspections]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The image bytes.
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/sites:
+    get:
+      operationId: listSites
+      tags: [catalogue]
+      responses:
+        "200":
+          description: Active sites.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sites:
+                    type: array
+                    items: { $ref: "#/components/schemas/Site" }
+    post:
+      operationId: createSite
+      tags: [catalogue]
+      description: Supervisors only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, template_key]
+              properties:
+                name: { type: string }
+                customer: { type: string }
+                address: { type: string }
+                time_zone: { type: string }
+                template_key: { type: string }
+                location: { $ref: "#/components/schemas/GeoPoint" }
+      responses:
+        "201":
+          description: The site.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Site" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Validation" }
+
+  /v1/templates/{key}:
+    get:
+      operationId: getTemplate
+      tags: [catalogue]
+      description: Without a version, the highest published version is returned.
+      parameters:
+        - { name: key, in: path, required: true, schema: { type: string } }
+        - { name: version, in: query, schema: { type: integer } }
+      responses:
+        "200":
+          description: The form.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Template" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/templates:
+    post:
+      operationId: publishTemplate
+      tags: [catalogue]
+      description: Supervisors only. Published versions are immutable.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Template" }
+      responses:
+        "201":
+          description: The published version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Template" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Validation" }
+
+  /v1/reports/site-compliance:
+    get:
+      operationId: siteCompliance
+      tags: [reports]
+      description: Supervisors only. One aggregation over inspections.
+      parameters:
+        - name: since
+          in: query
+          schema: { type: string, format: date-time }
+      responses:
+        "200":
+          description: One row per site.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sites:
+                    type: array
+                    items: { $ref: "#/components/schemas/SiteCompliance" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    Unauthorized:
+      description: A bearer token is required or the token is not valid.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: The caller may not do this.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: No such item, or not visible to the caller.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Validation:
+      description: The request was understood and refused.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            field: { type: string }
+
+    User:
+      type: object
+      required: [id, email, display_name, role, created_at]
+      properties:
+        id: { type: string }
+        email: { type: string }
+        display_name: { type: string }
+        role: { type: string, enum: [technician, supervisor] }
+        created_at: { type: string, format: date-time }
+
+    Session:
+      type: object
+      required: [user, access_token, access_expires_at, refresh_token, refresh_expires_at]
+      properties:
+        user: { $ref: "#/components/schemas/User" }
+        access_token: { type: string }
+        access_expires_at: { type: string, format: date-time }
+        refresh_token: { type: string }
+        refresh_expires_at: { type: string, format: date-time }
+
+    GeoPoint:
+      type: object
+      required: [lat, lon, accuracy_m]
+      properties:
+        lat: { type: number, format: double }
+        lon: { type: number, format: double }
+        accuracy_m: { type: number, format: double }
+
+    FieldType:
+      type: string
+      enum: [text, number, bool, select, photo, signature, geo]
+
+    TemplateField:
+      type: object
+      required: [key, label, type, required]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        type: { $ref: "#/components/schemas/FieldType" }
+        required: { type: boolean }
+        options:
+          type: array
+          items: { type: string }
+        help: { type: string }
+
+    Template:
+      type: object
+      required: [key, version, title, fields]
+      properties:
+        key: { type: string }
+        version: { type: integer, minimum: 1 }
+        title: { type: string }
+        fields:
+          type: array
+          items: { $ref: "#/components/schemas/TemplateField" }
+        checksum: { type: string }
+
+    TemplateRef:
+      type: object
+      required: [key, version]
+      properties:
+        key: { type: string }
+        version: { type: integer }
+
+    Site:
+      type: object
+      required: [id, name, template_key, active]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        customer: { type: string }
+        address: { type: string }
+        time_zone: { type: string }
+        template_key: { type: string }
+        location: { $ref: "#/components/schemas/GeoPoint" }
+        active: { type: boolean }
+        created_at: { type: string, format: date-time }
+
+    InspectionStatus:
+      type: string
+      enum: [draft, submitted, reviewed, rejected]
+
+    Severity:
+      type: string
+      enum: [pass, minor, major, critical]
+
+    Value:
+      type: object
+      properties:
+        text: { type: string }
+        number: { type: number }
+        bool: { type: boolean }
+        choice: { type: string }
+        photos:
+          type: array
+          items: { type: string }
+        signature: { type: string }
+        geo: { $ref: "#/components/schemas/GeoPoint" }
+        note: { type: string }
+        captured_at: { type: string, format: date-time }
+
+    Conflict:
+      type: object
+      required: [field_key, resolution]
+      properties:
+        field_key: { type: string }
+        losing_value: { $ref: "#/components/schemas/Value" }
+        winning_value: { $ref: "#/components/schemas/Value" }
+        losing_op_id: { type: string }
+        winning_op_id: { type: string }
+        client_id: { type: string }
+        detected_at: { type: string, format: date-time }
+        resolution: { type: string }
+
+    Inspection:
+      type: object
+      required: [id, site_id, template, technician_id, status, values, rev]
+      properties:
+        id: { type: string }
+        site_id: { type: string }
+        asset_id: { type: string }
+        template: { $ref: "#/components/schemas/TemplateRef" }
+        technician_id: { type: string }
+        status: { $ref: "#/components/schemas/InspectionStatus" }
+        values:
+          type: object
+          additionalProperties: { $ref: "#/components/schemas/Value" }
+        field_rev:
+          type: object
+          additionalProperties: { type: integer, format: int64 }
+        conflicts:
+          type: array
+          items: { $ref: "#/components/schemas/Conflict" }
+        rev: { type: integer, format: int64 }
+        sync_seq: { type: integer, format: int64 }
+        started_at: { type: string, format: date-time }
+        submitted_at: { type: string, format: date-time }
+        reviewed_at: { type: string, format: date-time }
+        reviewed_by: { type: string }
+        severity: { $ref: "#/components/schemas/Severity" }
+        updated_at: { type: string, format: date-time }
+        location: { $ref: "#/components/schemas/GeoPoint" }
+
+    OpKind:
+      type: string
+      enum:
+        - inspection.started
+        - value.set
+        - photo.attached
+        - inspection.submitted
+        - inspection.reviewed
+
+    StartPayload:
+      type: object
+      required: [site_id, template_key, template_version]
+      properties:
+        site_id: { type: string }
+        asset_id: { type: string }
+        template_key: { type: string }
+        template_version: { type: integer }
+        location: { $ref: "#/components/schemas/GeoPoint" }
+
+    Operation:
+      type: object
+      required: [op_id, inspection_id, kind, client_id, client_seq, occurred_at]
+      properties:
+        op_id: { type: string, description: Device-generated idempotency key. }
+        inspection_id: { type: string }
+        kind: { $ref: "#/components/schemas/OpKind" }
+        client_id: { type: string }
+        client_seq: { type: integer, format: int64 }
+        field_key: { type: string }
+        base_field_rev: { type: integer, format: int64 }
+        value: { $ref: "#/components/schemas/Value" }
+        photo_id: { type: string }
+        severity: { $ref: "#/components/schemas/Severity" }
+        note: { type: string }
+        start: { $ref: "#/components/schemas/StartPayload" }
+        occurred_at: { type: string, format: date-time }
+
+    AppliedOp:
+      type: object
+      required: [op_id, inspection_id, kind, applied, rev]
+      properties:
+        op_id: { type: string }
+        inspection_id: { type: string }
+        kind: { $ref: "#/components/schemas/OpKind" }
+        applied: { type: boolean }
+        conflict: { $ref: "#/components/schemas/Conflict" }
+        rev: { type: integer, format: int64 }
+        error: { type: string }
+        at: { type: string, format: date-time }
+
+    PushRequest:
+      type: object
+      required: [client_id, ops]
+      properties:
+        client_id: { type: string }
+        ops:
+          type: array
+          maxItems: 200
+          items: { $ref: "#/components/schemas/Operation" }
+
+    PushResult:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          items: { $ref: "#/components/schemas/AppliedOp" }
+        server_seq: { type: integer, format: int64 }
+
+    PullResult:
+      type: object
+      required: [inspections, cursor]
+      properties:
+        inspections:
+          type: array
+          items: { $ref: "#/components/schemas/Inspection" }
+        cursor: { type: integer, format: int64 }
+
+    Photo:
+      type: object
+      required: [id, inspection_id, sha256, size]
+      properties:
+        id: { type: string }
+        inspection_id: { type: string }
+        field_key: { type: string }
+        sha256: { type: string }
+        content_type: { type: string }
+        size: { type: integer, format: int64 }
+        geo: { $ref: "#/components/schemas/GeoPoint" }
+        captured_at: { type: string, format: date-time }
+        uploaded_at: { type: string, format: date-time }
+
+    SiteCompliance:
+      type: object
+      required: [site_id, inspections]
+      properties:
+        site_id: { type: string }
+        site_name: { type: string }
+        customer: { type: string }
+        inspections: { type: integer }
+        submitted: { type: integer }
+        reviewed: { type: integer }
+        open_conflicts: { type: integer }
+        major: { type: integer }
+        critical: { type: integer }
+        last_captured: { type: string, format: date-time }
+
+security:
+  - bearer: []

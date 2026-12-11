@@ -1,0 +1,23 @@
+import type { components } from './schema';
+
+export type User = components['schemas']['User'];
+export type Session = components['schemas']['Session'];
+export type Site = components['schemas']['Site'];
+export type Template = components['schemas']['Template'];
+export type TemplateField = components['schemas']['TemplateField'];
+export type TemplateRef = components['schemas']['TemplateRef'];
+export type Inspection = components['schemas']['Inspection'];
+export type InspectionStatus = components['schemas']['InspectionStatus'];
+export type Severity = components['schemas']['Severity'];
+export type Value = components['schemas']['Value'];
+export type Conflict = components['schemas']['Conflict'];
+export type Operation = components['schemas']['Operation'];
+export type OpKind = components['schemas']['OpKind'];
+export type AppliedOp = components['schemas']['AppliedOp'];
+export type PushRequest = components['schemas']['PushRequest'];
+export type PushResult = components['schemas']['PushResult'];
+export type PullResult = components['schemas']['PullResult'];
+export type Photo = components['schemas']['Photo'];
+export type SiteCompliance = components['schemas']['SiteCompliance'];
+export type GeoPoint = components['schemas']['GeoPoint'];
+export type ApiErrorBody = components['schemas']['Error'];
