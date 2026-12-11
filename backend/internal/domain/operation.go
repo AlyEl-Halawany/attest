@@ -47,9 +47,12 @@ type Operation struct {
 	Severity     Severity `bson:"severity,omitempty" json:"severity,omitempty"`
 	// Start carries what the device needs to create the inspection while it
 	// has no signal: which site, which form version, and where it was.
-	Start      *StartPayload `bson:"start,omitempty" json:"start,omitempty"`
-	Note       string        `bson:"note,omitempty" json:"note,omitempty"`
-	OccurredAt time.Time     `bson:"occurred_at" json:"occurred_at"`
+	Start *StartPayload `bson:"start,omitempty" json:"start,omitempty"`
+	Note  string        `bson:"note,omitempty" json:"note,omitempty"`
+	// ReviewerID is the authenticated account that made a review, filled in by
+	// the API rather than trusted from the device: a device id is not a person.
+	ReviewerID string    `bson:"reviewer_id,omitempty" json:"-"`
+	OccurredAt time.Time `bson:"occurred_at" json:"occurred_at"`
 }
 
 // StartPayload is the first operation's content: an inspection begun offline.
@@ -194,7 +197,10 @@ func (i *Inspection) Apply(op Operation, t Template, at time.Time) (AppliedOp, e
 		return result, nil
 
 	case OpReview:
-		if err := i.Review(op.ClientID, op.Severity, op.Note, at); err != nil {
+		if op.ReviewerID == "" {
+			return result, Invalid("reviewer", "a review needs an authenticated reviewer")
+		}
+		if err := i.Review(op.ReviewerID, op.Severity, op.Note, at); err != nil {
 			return result, err
 		}
 		result.Applied = true

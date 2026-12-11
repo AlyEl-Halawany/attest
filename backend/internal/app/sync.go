@@ -120,6 +120,7 @@ func (s *SyncService) pushOnce(ctx context.Context, clientID, inspectionID strin
 	)
 
 	err := s.tx.InTx(ctx, func(ctx context.Context, store Store) error {
+		created := false
 		inspection, err := store.GetInspection(ctx, inspectionID)
 		if errors.Is(err, domain.ErrNotFound) {
 			// The device started this inspection with no signal, so the first
@@ -128,6 +129,7 @@ func (s *SyncService) pushOnce(ctx context.Context, clientID, inspectionID strin
 			if err != nil {
 				return err
 			}
+			created = true
 		} else if err != nil {
 			return err
 		}
@@ -162,6 +164,16 @@ func (s *SyncService) pushOnce(ctx context.Context, clientID, inspectionID strin
 					Error: err.Error(), Rev: inspection.Rev, At: now,
 				}
 				fresh = append(fresh, refused)
+				continue
+			}
+			if op.Kind == domain.OpStart {
+				// Starting is what created the document on this push, so it is
+				// applied; on a later push the document already exists and the
+				// repeat is a no-op.
+				fresh = append(fresh, domain.AppliedOp{
+					ID: op.ID, InspectionID: op.InspectionID, Kind: op.Kind,
+					Applied: created, Rev: inspection.Rev, At: now,
+				})
 				continue
 			}
 			result, err := inspection.Apply(op, *template, now)

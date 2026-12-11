@@ -355,6 +355,49 @@ func TestPullReturnsTheCursorToSendNextTime(t *testing.T) {
 	}
 }
 
+func TestStartOperationCreatesTheDocumentAndReportsApplied(t *testing.T) {
+	svc, store, _ := newFixture(t)
+	ctx := context.Background()
+	delete(store.inspections, "insp-1")
+
+	start := domain.Operation{
+		ID: "op-start", InspectionID: "insp-1", Kind: domain.OpStart, ClientID: "device-a", ClientSeq: 1,
+		OccurredAt: time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC),
+		Start: &domain.StartPayload{
+			SiteID: "site-9", TemplateKey: "fire-extinguisher", TemplateVersion: 1,
+			Location: &domain.GeoPoint{Lat: 31.2, Lon: 29.9, AccuracyM: 8},
+		},
+	}
+	value := domain.Operation{
+		ID: "op-value", InspectionID: "insp-1", Kind: domain.OpSetValue, ClientID: "device-a", ClientSeq: 2,
+		FieldKey: "notes", Value: &domain.Value{Text: str("created offline")},
+	}
+
+	res, err := svc.Push(ctx, app.PushRequest{ClientID: "device-a", Ops: []domain.Operation{start, value}})
+	if err != nil {
+		t.Fatalf("push: %v", err)
+	}
+	if len(res.Results) != 2 {
+		t.Fatalf("expected two results, got %d", len(res.Results))
+	}
+	for _, r := range res.Results {
+		if !r.Applied {
+			t.Fatalf("operation %s was not reported as applied: %+v", r.ID, r)
+		}
+	}
+
+	doc := store.inspections["insp-1"]
+	if doc == nil {
+		t.Fatal("the inspection was not created")
+	}
+	if doc.SiteID != "site-9" || doc.Location == nil {
+		t.Fatalf("created document has site %q and location %+v", doc.SiteID, doc.Location)
+	}
+	if got := *doc.Values["notes"].Text; got != "created offline" {
+		t.Fatalf("value is %q", got)
+	}
+}
+
 func TestPushRejectsAnEmptyClientID(t *testing.T) {
 	svc, _, _ := newFixture(t)
 	_, err := svc.Push(context.Background(), app.PushRequest{})

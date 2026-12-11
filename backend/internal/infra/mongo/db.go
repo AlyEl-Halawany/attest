@@ -13,8 +13,6 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
-
-	"github.com/AlyEl-Halawany/attest/backend/internal/app"
 )
 
 // Collection names, in one place so the indexes and the code cannot drift.
@@ -56,8 +54,10 @@ func (db *DB) Close(ctx context.Context) error { return db.client.Disconnect(ctx
 // Ping is what the readiness endpoint calls.
 func (db *DB) Ping(ctx context.Context) error { return db.client.Ping(ctx, readpref.Primary()) }
 
-// Store returns the store bound to the database.
-func (db *DB) Store() app.Store { return &Store{db: db.database} }
+// Store returns the store bound to the database. It is the concrete type so
+// the binaries can hand it to the application as its store, its auth store and
+// its reporter without three wrappers.
+func (db *DB) Store() *Store { return &Store{db: db.database} }
 
 // Collection exposes a collection for the reporting pipelines, which build
 // aggregation pipelines rather than going through the store.
