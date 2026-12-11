@@ -188,10 +188,14 @@ func (s *SyncService) pushOnce(ctx context.Context, clientID, inspectionID strin
 			fresh = append(fresh, result)
 		}
 
-		// Only write when something actually changed, so a batch of duplicates
-		// does not bump the document revision.
+		// Only write when an operation applied now changed something: a batch
+		// the server has already seen must not bump the revision or the sync
+		// sequence, or every retry would look like news to the other devices.
 		changed := false
 		for _, r := range fresh {
+			if _, recorded := already[r.ID]; recorded {
+				continue
+			}
 			if r.Applied {
 				changed = true
 				break
@@ -204,7 +208,17 @@ func (s *SyncService) pushOnce(ctx context.Context, clientID, inspectionID strin
 			}
 		}
 
-		if err := store.AppendOperations(ctx, fresh); err != nil {
+		// Operations the server already recorded are not inserted again: a
+		// duplicate insert would abort the transaction, and a retried batch is
+		// the normal case after a dropped response.
+		toAppend := make([]domain.AppliedOp, 0, len(fresh))
+		for _, result := range fresh {
+			if _, recorded := already[result.ID]; recorded {
+				continue
+			}
+			toAppend = append(toAppend, result)
+		}
+		if err := store.AppendOperations(ctx, toAppend); err != nil {
 			return err
 		}
 		results = fresh
