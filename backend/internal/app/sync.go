@@ -118,16 +118,16 @@ func (s *SyncService) pushOnce(ctx context.Context, clientID, inspectionID strin
 		results []domain.AppliedOp
 		seq     int64
 	)
+	err := s.tx.InTx(ctx, func(ctx context.Context, store Store) error {
+		// The sequence is allocated inside the transaction on purpose. Allocating
+		// it outside would be faster and would be wrong: a document could then
+		// commit with a sequence lower than one a device has already pulled
+		// past, and that device would never see it.
+		seq, err := store.NextSeq(ctx)
+		if err != nil {
+			return err
+		}
 
-	// Allocate the sequence before the transaction: it is a single atomic
-	// counter bump, and doing it inside would make every concurrent write
-	// conflict on that one document.
-	seq, err := s.store.NextSeq(ctx)
-	if err != nil {
-		return nil, 0, err
-	}
-
-	err = s.tx.InTx(ctx, func(ctx context.Context, store Store) error {
 		created := false
 		inspection, err := store.GetInspection(ctx, inspectionID)
 		if errors.Is(err, domain.ErrNotFound) {

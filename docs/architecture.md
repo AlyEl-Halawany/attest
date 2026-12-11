@@ -56,8 +56,8 @@ sequenceDiagram
     M->>M: bearer token, request id
     M->>H: authenticated
     H->>S: Push(client_id, ops)
-    S->>DB: NextSeq (atomic, outside the transaction)
     S->>DB: BEGIN
+    S->>DB: NextSeq (inside the transaction)
     S->>DB: read inspection, read recorded op ids
     Note over S: skip operations already recorded
     S->>DB: fold each operation into the document
@@ -97,8 +97,10 @@ Three mechanisms, each doing one job:
    one inspection linearisable. One wins; the other re-applies on top.
 2. **The operation log's unique index** on `(inspection_id, op_id)` makes a
    retried push idempotent, which is what makes the retry above safe.
-3. **The sequence counter** is incremented outside the write transaction, so
-   concurrent writes never conflict on it. Gaps are harmless.
+3. **The sequence counter** is incremented inside the write transaction, which
+   costs a serialisation point on one document and buys a cursor whose
+   allocation order matches its commit order. Allocating it outside is faster
+   and loses records from a pull.
 
 ## Failure behaviour
 

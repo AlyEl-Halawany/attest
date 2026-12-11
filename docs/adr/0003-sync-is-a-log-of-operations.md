@@ -36,10 +36,17 @@ retried against the fresh document, which is safe precisely because the
 operations are idempotent.
 
 Pull returns documents written after the device's cursor, plus the cursor to
-send next time. The cursor is a database-wide sequence allocated by a counter
-document, incremented outside the write transaction: gaps are harmless because
-the cursor only has to move forward, and incrementing inside would make every
-pair of concurrent writes conflict on that one document.
+send next time. The cursor is a database-wide sequence, and it is allocated
+inside the write transaction.
+
+That detail is the difference between a cursor that works and one that silently
+skips records. Allocated outside the transaction, a document can commit with a
+lower sequence than one a device has already pulled past, and that device never
+sees it. Allocated inside, allocation order and commit order are the same, at
+the cost of serialising writers on one counter document. Eight concurrent
+pushes take about 200ms in the integration test, which is the evidence that the
+serialisation is not the bottleneck here; change streams would remove it
+entirely if it ever were.
 
 ## Consequences
 

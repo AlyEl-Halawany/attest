@@ -3,6 +3,7 @@ package mongo_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -229,5 +230,74 @@ func TestSaveInspectionRefusesAStaleRevision(t *testing.T) {
 	}
 	if err := store.SaveInspection(ctx, stale, stale.Rev, staleSeq); !errors.Is(err, domain.ErrConflict) {
 		t.Fatalf("expected ErrConflict, got %v", err)
+	}
+}
+
+// Concurrent pushes must all land, and the pull cursor must never skip a
+// document. Allocating the sequence inside the transaction is what guarantees
+// the second half of that: allocation order and commit order are the same.
+func TestConcurrentPushesAllLandAndAreAllPullable(t *testing.T) {
+	ctx, svc, store, now := seed(t)
+
+	const writers = 8
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := 0; i < writers; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			client := fmt.Sprintf("device-%d", i)
+			inspectionID := fmt.Sprintf("insp-concurrent-%d", i)
+			_, err := svc.Push(ctx, app.PushRequest{ClientID: client, Ops: []domain.Operation{
+				{
+					ID: "op-start", InspectionID: inspectionID, Kind: domain.OpStart,
+					ClientID: client, ClientSeq: 1, OccurredAt: now,
+					Start: &domain.StartPayload{SiteID: "site-1", TemplateKey: "fire-extinguisher", TemplateVersion: 1},
+				},
+				{
+					ID: "op-value", InspectionID: inspectionID, Kind: domain.OpSetValue,
+					ClientID: client, ClientSeq: 2, FieldKey: "notes",
+					Value: &domain.Value{Text: str(fmt.Sprintf("writer %d", i))},
+				},
+			}})
+			if err != nil {
+				t.Errorf("%s push: %v", client, err)
+			}
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+
+	if t.Failed() {
+		return
+	}
+
+	// Every document is visible to a puller starting from zero, and the cursor
+	// after a full sweep is the highest sequence in the collection.
+	pulled, err := svc.Pull(ctx, app.PullRequest{Since: 0, Limit: 500})
+	if err != nil {
+		t.Fatalf("pull: %v", err)
+	}
+	seen := map[string]bool{}
+	highest := int64(0)
+	for _, doc := range pulled.Inspections {
+		seen[doc.ID] = true
+		if doc.SyncSeq > highest {
+			highest = doc.SyncSeq
+		}
+	}
+	for i := 0; i < writers; i++ {
+		id := fmt.Sprintf("insp-concurrent-%d", i)
+		if !seen[id] {
+			t.Fatalf("%s was written but a puller from zero did not see it", id)
+		}
+	}
+	if pulled.Cursor != highest {
+		t.Fatalf("cursor %d is not the highest sequence %d", pulled.Cursor, highest)
+	}
+
+	if _, err := store.GetInspection(ctx, "insp-concurrent-0"); err != nil {
+		t.Fatalf("read back: %v", err)
 	}
 }
